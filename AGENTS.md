@@ -97,15 +97,16 @@ Checked 2026-12-02 (agent role, `git tag -l`, the GitHub tags and releases APIs,
 - This repository has no release tags, no GitHub releases and no version file.
   A GitHub Pages deploy of the index is not a release, and it gets no tag.
 - [`publish.yml`](.github/workflows/publish.yml) is the only deploy workflow.
-  It runs on a push to `main`, on an hourly schedule (`17 * * * *`) that
-  catches up when no app dispatches it, and on `workflow_dispatch`. An app may
-  dispatch it after publishing with `gh workflow run publish.yml --repo
-  frostyard/flatpak-index` and the app repository's
-  `FLATPAK_INDEX_DISPATCH_TOKEN` secret
-  (Actions: read and write on this repository); the app skips that step when
-  the secret is empty ([runbook](docs/runbooks/add-an-app.md), step 5). GitHub
-  delays and drops scheduled runs, so the schedule is a fallback that can wait
-  hours ([overview](docs/design/overview.md)).
+  A push to `main`, the hourly schedule (`17 * * * *`, a catch-up when no app
+  dispatches it) and the configured producer automation trigger it
+  automatically. A person may also dispatch it by hand; an agent never
+  dispatches it (see the rule above). An app's configured producer automation
+  runs `gh workflow run publish.yml --repo frostyard/flatpak-index` with the
+  app repository's `FLATPAK_INDEX_DISPATCH_TOKEN` secret (Actions: read and
+  write on this repository), and skips that step when the secret is empty
+  ([runbook](docs/runbooks/add-an-app.md), step 5). GitHub delays and drops
+  scheduled runs, so the schedule is a fallback that can wait hours
+  ([overview](docs/design/overview.md)).
 - The `build` job tests and builds `_site` from the GHCR images that
   [`apps.json`](apps.json) lists. `deploy` needs `build` and publishes that
   artifact to GitHub Pages. `verify` then downloads the same artifact, reads
@@ -118,9 +119,15 @@ Checked 2026-12-02 (agent role, `git tag -l`, the GitHub tags and releases APIs,
   `v*` release tag belongs to that app repository and its signer workflow; it
   is not a tag in this repository.
 - Who may start a publish: only a person, never an agent (see the rule above).
-- Internal dependencies: none; the scripts use the Python standard library and
-  the `gh` CLI. Dependabot updates the pinned GitHub Actions monthly, grouped
-  into one PR ([`dependabot.yml`](.github/dependabot.yml)).
+- Dependencies: the Python scripts import only the standard library; they call
+  the `gh` CLI (`gh attestation verify`) and the `flatpak` CLI (`flatpak
+  remote-add` and `remote-ls`) as external tools, and nothing in-house is
+  imported. The build consumes the app repositories' GHCR images and signer
+  workflows that `apps.json` names, and PR triage calls the pinned
+  `frostyard/core` reusable workflow in
+  [`risk-paths.yml`](.github/workflows/risk-paths.yml). Dependabot updates the
+  pinned GitHub Actions monthly, grouped into one PR
+  ([`dependabot.yml`](.github/dependabot.yml)).
 
 ## Documentation
 
