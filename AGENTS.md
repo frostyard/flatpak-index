@@ -118,7 +118,6 @@ Checked 2026-12-02 (agent role, `git tag -l`, the GitHub tags and releases APIs,
   attestation check uses. Do not copy the changing app list here. An app's
   `v*` release tag belongs to that app repository and its signer workflow; it
   is not a tag in this repository.
-- Who may start a publish: only a person, never an agent (see the rule above).
 - Dependencies: the Python scripts import only the standard library; they call
   the `gh` CLI (`gh attestation verify`) and the `flatpak` CLI (`flatpak
   remote-add` and `remote-ls`) as external tools, and nothing in-house is
