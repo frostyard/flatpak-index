@@ -91,8 +91,11 @@ first. CI runs `make ci` in [`.github/workflows/ci.yml`](.github/workflows/ci.ym
 
 ## Releases and dependencies
 
-Checked 2026-12-02 (agent role, `git tag -l`, the GitHub tags and releases APIs,
-[`publish.yml`](.github/workflows/publish.yml) and the runbooks):
+Checked 2026-12-05 (`git tag -l`, the GitHub tags and releases APIs,
+[`publish.yml`](.github/workflows/publish.yml),
+[`risk-paths.yml`](.github/workflows/risk-paths.yml),
+[`dependabot.yml`](.github/dependabot.yml), [`mise.toml`](mise.toml) and the
+runbooks):
 
 - This repository has no release tags, no GitHub releases and no version file.
   A GitHub Pages deploy of the index is not a release, and it gets no tag.
@@ -107,26 +110,26 @@ Checked 2026-12-02 (agent role, `git tag -l`, the GitHub tags and releases APIs,
   ([runbook](docs/runbooks/add-an-app.md), step 5). GitHub delays and drops
   scheduled runs, so the schedule is a fallback that can wait hours
   ([overview](docs/design/overview.md)).
-- The `build` job tests and builds `_site` from the GHCR images that
-  [`apps.json`](apps.json) lists. `deploy` needs `build` and publishes that
-  artifact to GitHub Pages. `verify` then downloads the same artifact, reads
-  the live Pages URL back, and installs the remote in a temporary Flatpak
-  installation. A failed attestation fails `build`, so nothing deploys and the
-  last site stays live; a red `verify` job does not undo the deploy.
+- The `build` → `deploy` → `verify` sequence is in the workflow itself and in
+  the Layout table. A failed attestation fails `build`, so nothing deploys and
+  the last site stays live (the rule above); a red `verify` job does not undo
+  the deploy.
 - [`apps.json`](apps.json) is the source for the GHCR app repositories, the
   `latest` and old-app-ID tags, and the signer workflow paths that the
   attestation check uses. Do not copy the changing app list here. An app's
   `v*` release tag belongs to that app repository and its signer workflow; it
   is not a tag in this repository.
-- Dependencies: the Python scripts import only the standard library; they call
-  the `gh` CLI (`gh attestation verify`) and the `flatpak` CLI (`flatpak
-  remote-add` and `remote-ls`) as external tools, and nothing in-house is
-  imported. The build consumes the app repositories' GHCR images and signer
-  workflows that `apps.json` names, and PR triage calls the pinned
-  `frostyard/core` reusable workflow in
-  [`risk-paths.yml`](.github/workflows/risk-paths.yml). Dependabot updates the
-  pinned GitHub Actions monthly, grouped into one PR
-  ([`dependabot.yml`](.github/dependabot.yml)).
+- Dependencies: the Python scripts import only the standard library and run
+  on the Python version pinned in [`mise.toml`](mise.toml); they call the `gh`
+  CLI (`gh attestation verify`) and the `flatpak` CLI (`flatpak remote-add` and
+  `remote-ls`) as external tools, and nothing in-house is imported. The build
+  consumes the app repositories' GHCR images and signer workflows that
+  `apps.json` names. Dependabot's only ecosystem is `github-actions`: it bumps
+  the SHA-pinned actions monthly, all bumps in one catch-all group
+  ([`dependabot.yml`](.github/dependabot.yml)). The `frostyard/core` reusable
+  workflow that PR triage calls in
+  [`risk-paths.yml`](.github/workflows/risk-paths.yml) is pinned to a core
+  commit separately; Dependabot does not update that pin.
 
 ## Documentation
 
