@@ -110,10 +110,10 @@ runbooks):
   ([runbook](docs/runbooks/add-an-app.md), step 5). GitHub delays and drops
   scheduled runs, so the schedule is a fallback that can wait hours
   ([overview](docs/design/overview.md)).
-- The `build` → `deploy` → `verify` sequence is in the workflow itself and in
-  the Layout table. A failed attestation fails `build`, so nothing deploys and
-  the last site stays live (the rule above); a red `verify` job does not undo
-  the deploy.
+- The `build` → `deploy` → `verify` sequence is in the
+  [workflow](.github/workflows/publish.yml) itself and in [Layout](#layout).
+  A failed attestation fails `build`, so nothing deploys and the last site
+  stays live (the rule above); a red `verify` job does not undo the deploy.
 - [`apps.json`](apps.json) is the source for the GHCR app repositories, the
   `latest` and old-app-ID tags, and the signer workflow paths that the
   attestation check uses. Do not copy the changing app list here. An app's
@@ -128,8 +128,8 @@ runbooks):
   the SHA-pinned actions monthly, all bumps in one catch-all group
   ([`dependabot.yml`](.github/dependabot.yml)). The `frostyard/core` reusable
   workflow that PR triage calls in
-  [`risk-paths.yml`](.github/workflows/risk-paths.yml) is pinned to a core
-  commit separately; Dependabot does not update that pin.
+  [`risk-paths.yml`](.github/workflows/risk-paths.yml) separately references a
+  specific core commit.
 
 ## Documentation
 
