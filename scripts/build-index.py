@@ -21,10 +21,11 @@ checks: a Flatpak check comes only after the verification.
 An image can mark its ref as end-of-life in favour of another ref (`flatpak
 build-commit-from --end-of-life-rebase`), so that `flatpak update` moves users
 to the new app ID. Such an image is listed only when the index also lists its
-target ref; else it is skipped. An app that renames its ID moves `latest` to
-the new ID before it tags the end-of-life image, and one run can read the old
-`latest` and the new end-of-life tag. Without the check, that run would
-publish a rebase to a ref that the remote does not have.
+target ref and its chain ends at a listed ref that does not rebase. An app
+that renames its ID moves `latest` to the new ID before it tags the end-of-life
+image, and one run can read the old `latest` and the new end-of-life tag.
+Without the check, that run would publish a rebase to a ref that the remote
+does not have.
 
 An app that users installed must not drop out of the remote by accident. After
 the build, the script reads the live index (LIVE_INDEX). When an app of
@@ -39,7 +40,6 @@ Usage: build-index.py --apps apps.json --site _site
 """
 
 import argparse
-import base64
 import html
 import hashlib
 import http.client
@@ -53,6 +53,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+from eol_rebases import rebase_errors, rebase_target
 
 REGISTRY = "https://ghcr.io"
 
@@ -71,10 +73,6 @@ INDEX_TYPES = [
 
 
 TAG_REF = re.compile(r"refs/tags/v[0-9][^/]*")
-
-# flatpak build-bundle --oci writes each commit metadata key as a label with
-# this prefix; the value is the base64 of a serialized GVariant of type "v".
-EOL_REBASE = "org.flatpak.commit-metadata.ostree.endoflife-rebase"
 
 
 class Missing(Exception):
@@ -269,66 +267,19 @@ def image_entries(repository, tag, workflow, skips=None):
     return entries
 
 
-def rebase_target(labels):
-    """The ref that an end-of-life image rebases to; None when it has no rebase.
-
-    Flatpak decodes the label as the base64 of a GVariant of type "v" that holds
-    a string: the string's bytes, a NUL, then a NUL and the type "s". Raise
-    ValueError when the label is there but is not that.
-    """
-    if EOL_REBASE not in labels:
-        return None
-    value = labels[EOL_REBASE]
-    if not isinstance(value, str):
-        raise ValueError(f"{EOL_REBASE} is not a string")
-    try:
-        data = base64.b64decode(value, validate=True)
-    except ValueError as e:  # binascii.Error, or a character that is not ASCII
-        raise ValueError(f"{EOL_REBASE} is not base64: {e}") from e
-    if not data.endswith(b"\0\0s") or b"\0" in data[:-3]:
-        raise ValueError(f"{EOL_REBASE} is not a serialized GVariant string")
-    try:
-        target = data[:-3].decode()
-    except UnicodeDecodeError as e:
-        raise ValueError(f"{EOL_REBASE} is not UTF-8: {e}") from e
-    if not target:
-        raise ValueError(f"{EOL_REBASE} is empty")
-    return target
-
-
 def drop_orphan_rebases(results, skips=None):
-    """Skip each image whose end-of-life rebase target ref is not in the index.
-
-    Repeat until nothing changes, so that a chain of rebases ends at a listed ref.
-    """
-    while True:
-        refs = {image["Labels"]["org.flatpak.ref"] for result in results for image in result["Images"]}
-        dropped = False
-        for result in results:
-            kept = []
-            for image in result["Images"]:
-                where = f'{result["Name"]}:{",".join(image["Tags"])} ({image["Digest"]})'
-                try:
-                    target = rebase_target(image["Labels"])
-                except ValueError as e:
-                    reason = f"{where}: {e}; skipped"
-                    print(f"warning: {reason}", file=sys.stderr)
-                    if skips is not None:
-                        skips.setdefault(result["Name"], []).append(reason)
-                    dropped = True
-                    continue
-                if target is not None and target not in refs:
-                    reason = f"{where} rebases to {target}, which the index does not list; skipped"
-                    print(f"warning: {reason}", file=sys.stderr)
-                    if skips is not None:
-                        skips.setdefault(result["Name"], []).append(reason)
-                    dropped = True
-                    continue
-                kept.append(image)
-            result["Images"] = kept
-        results[:] = [result for result in results if result["Images"]]
-        if not dropped:
-            return results
+    """Skip images with rebases that do not end at a listed ref."""
+    dropped = set()
+    for result, image, problem in rebase_errors(results):
+        dropped.add(id(image))
+        where = f'{result["Name"]}:{",".join(image["Tags"])} ({image["Digest"]})'
+        reason = f"{where}: {problem}; skipped"
+        print(f"warning: {reason}", file=sys.stderr)
+        if skips is not None:
+            skips.setdefault(result["Name"], []).append(reason)
+    for result in results:
+        result["Images"] = [image for image in result["Images"] if id(image) not in dropped]
+    return [result for result in results if result["Images"]]
 
 
 def build_index(apps, skips=None):

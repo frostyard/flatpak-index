@@ -52,15 +52,28 @@ class WorkflowsTest(unittest.TestCase):
         self.assertGreater(count, 0)
 
     def test_publish_verifies_the_live_site(self):
-        jobs = job_blocks((WORKFLOWS / "publish.yml").read_text())
+        text = (WORKFLOWS / "publish.yml").read_text()
+        jobs = job_blocks(text)
         self.assertIn("verify", jobs)
         self.assertRegex(jobs["deploy"], r"(?m)^    outputs:\n      page_url: \$\{\{ steps\.deployment\.outputs\.page_url \}\}$")
         verify = jobs["verify"]
         self.assertRegex(verify, r"(?m)^    needs: deploy$")
-        self.assertRegex(verify, r"(?m)^        run: python3 scripts/check-live\.py --site \S+ --url \"\$PAGE_URL\"$")
-        self.assertIn("${{ needs.deploy.outputs.page_url }}", verify)
-        # an expression in the run text would be pasted in, not passed as a value
-        self.assertNotIn("${{ needs.deploy", verify.split("Check the live site", 1)[1].split("run:", 1)[1])
+        self.assertNotRegex(verify, r"(?m)^    [\"']?(?:if|continue-on-error|defaults)[\"']?[ \t]*:")
+        self.assertNotRegex(text, r"(?m)^[\"']?defaults[\"']?[ \t]*:")
+
+        # Check the full block in the workflow's YAML style. The command must
+        # run after deploy without a skip, alternate shell or masked exit code.
+        steps = re.split(r"(?m)^      - ", verify)
+        checks = [step for step in steps[1:] if step.startswith("name: Check the live site\n")]
+        self.assertEqual(len(checks), 1)
+        lines = [line.rstrip() for line in checks[0].splitlines()
+                 if line.strip() and not line.lstrip().startswith("#")]
+        self.assertEqual(lines, [
+            "name: Check the live site",
+            "        env:",
+            "          PAGE_URL: ${{ needs.deploy.outputs.page_url }}",
+            '        run: python3 scripts/check-live.py --site _built --url "$PAGE_URL"',
+        ])
 
 
 if __name__ == "__main__":

@@ -9,8 +9,10 @@ away. So this script reads the live site back. It fetches
 frostyard.flatpakrepo and index/static and compares their sha256 digests with
 the built files, then adds the live remote in a temporary folder with
 `flatpak remote-add --user` and checks that `flatpak remote-ls --user --all` lists
-every built ref with its digest. Both checks retry until 1 deadline passes, and
-every operation gets only the time that is left of that deadline.
+every built ref with its digest. A complete listing does not prove that
+end-of-life rebases terminate, so the artifact is also checked for bad chains.
+The file and client checks retry until 1 deadline passes, and every operation
+gets only the time that is left of that deadline.
 
 A failing check does not undo the deploy. It only makes the run that calls
 this script red.
@@ -32,6 +34,8 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+from eol_rebases import rebase_errors
 
 REMOTE = "frostyard"
 FILES = ("frostyard.flatpakrepo", "index/static")
@@ -154,6 +158,8 @@ def index_pairs(body):
             if not isinstance(ref, str) or not ref:
                 raise ValueError(f'{where} has no "org.flatpak.ref" string')
             pairs.add((ref, digest.removeprefix("sha256:")))
+    for _, image, problem in rebase_errors(results):
+        raise ValueError(f'{image["Labels"]["org.flatpak.ref"]}: {problem}')
     return pairs
 
 
