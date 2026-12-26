@@ -118,10 +118,10 @@ Checked 2026-12-02 (agent role, `git tag -l`, the GitHub tags and releases APIs,
   attestation check uses. Do not copy the changing app list here. An app's
   `v*` release tag belongs to that app repository and its signer workflow; it
   is not a tag in this repository.
-- Dependencies: the Python scripts import only the standard library; they call
-  the `gh` CLI (`gh attestation verify`) and the `flatpak` CLI (`flatpak
-  remote-add` and `remote-ls`) as external tools, and nothing in-house is
-  imported. The build consumes the app repositories' GHCR images and signer
+- Dependencies: the Python scripts import only the standard library and
+  `scripts/eol_rebases.py`. They call `gh attestation verify`,
+  `flatpak remote-add`, and `flatpak remote-ls`.
+  The build consumes the app repositories' GHCR images and signer
   workflows that `apps.json` names, and PR triage calls the pinned
   `frostyard/core` reusable workflow in
   [`risk-paths.yml`](.github/workflows/risk-paths.yml). Dependabot updates the
