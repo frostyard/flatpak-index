@@ -7,6 +7,7 @@ import io
 import json
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 import urllib.error
@@ -16,7 +17,9 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("build_index", ROOT / "scripts" / "build-index.py")
 build_index = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(build_index)
+with mock.patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
+    spec.loader.exec_module(build_index)
+    from eol_rebases import EOL_REBASE
 # BuildIndexTest patches fetch_live; the transport tests call the real one.
 REAL_FETCH_LIVE = build_index.fetch_live
 
@@ -36,7 +39,7 @@ def gvariant_v_string(value):
 def eol_labels(old_id, new_id, arch="x86_64"):
     """The labels of an image that marks old_id end-of-life in favour of new_id."""
     return {**flatpak_labels(old_id, arch),
-            build_index.EOL_REBASE: gvariant_v_string(f"app/{new_id}/{arch}/master")}
+            EOL_REBASE: gvariant_v_string(f"app/{new_id}/{arch}/master")}
 
 
 WORKFLOW = ".github/workflows/flatpak.yml"
@@ -531,8 +534,9 @@ class BuildIndexTest(unittest.TestCase):
         index, warnings = self.index([{**APP, "tags": ["latest", "io.github.frostyard.Igloo"]}])
         images = index["Results"][0]["Images"]
         self.assertEqual([i["Tags"] for i in images], [["latest"]])
-        self.assertIn(f"frostyard/igloo:io.github.frostyard.Igloo ({eol}) rebases to "
-                      "app/org.frostyard.Igloo/x86_64/master, which the index does not list; skipped", warnings)
+        self.assertIn(f"frostyard/igloo:io.github.frostyard.Igloo ({eol})", warnings)
+        self.assertIn("rebases to app/org.frostyard.Igloo/x86_64/master, which the index does not list; skipped",
+                      warnings)
 
     def test_end_of_life_target_must_match_the_arch(self):
         self.image("frostyard/igloo", "latest", flatpak_labels("org.frostyard.Igloo", "aarch64"), arch="arm64")
@@ -558,6 +562,29 @@ class BuildIndexTest(unittest.TestCase):
         self.assertIn("rebases to app/org.frostyard.C/x86_64/master", warnings)
         self.assertIn("rebases to app/org.frostyard.B/x86_64/master", warnings)
 
+    def test_rebase_cycle_is_skipped_but_a_chain_with_an_end_stays(self):
+        self.image("frostyard/igloo", "a", eol_labels("org.frostyard.A", "org.frostyard.B"))
+        self.image("frostyard/igloo", "b", eol_labels("org.frostyard.B", "org.frostyard.A"))
+        self.image("frostyard/igloo", "c", eol_labels("org.frostyard.C", "org.frostyard.A"))
+        terminal = self.image("frostyard/igloo", "latest", flatpak_labels("org.frostyard.F"))
+        first = self.image("frostyard/igloo", "d", eol_labels("org.frostyard.D", "org.frostyard.E"))
+        second = self.image("frostyard/igloo", "e", eol_labels("org.frostyard.E", "org.frostyard.F"))
+        index, warnings = self.index([{**APP, "tags": ["latest", "a", "b", "c", "d", "e"]}])
+        self.assertEqual([i["Digest"] for i in index["Results"][0]["Images"]], [terminal, first, second])
+        self.assertEqual(warnings.count("; skipped"), 3)
+
+    def test_main_writes_no_site_when_a_cycle_would_drop_a_live_app(self):
+        self.set_live(("frostyard/igloo", flatpak_labels("org.frostyard.B")))
+        self.image("frostyard/igloo", "latest", eol_labels("org.frostyard.B", "org.frostyard.A"))
+        self.image("frostyard/igloo", "org.frostyard.A", eol_labels("org.frostyard.A", "org.frostyard.B"))
+        self.image("frostyard/other", "latest", flatpak_labels("org.frostyard.Other"))
+        code, exists, stderr, _ = self.run_main([
+            {**APP, "tags": ["latest", "org.frostyard.A"]}, {**APP, "repository": "frostyard/other"},
+        ])
+        self.assertEqual(code, 1, stderr)
+        self.assertFalse(exists)
+        self.assertIn("the live index lists app/org.frostyard.B/x86_64/master", stderr)
+
     def test_malformed_rebase_label_is_skipped(self):
         self.image("frostyard/igloo", "latest", flatpak_labels("org.frostyard.Igloo"))
         target = "app/org.frostyard.Igloo/x86_64/master"
@@ -571,7 +598,7 @@ class BuildIndexTest(unittest.TestCase):
         }
         for n, (name, value) in enumerate(bad.items()):
             self.image("frostyard/igloo", f"bad{n}",
-                       {**flatpak_labels(f"org.frostyard.Bad{n}"), build_index.EOL_REBASE: value})
+                       {**flatpak_labels(f"org.frostyard.Bad{n}"), EOL_REBASE: value})
         index, warnings = self.index([{**APP, "tags": ["latest"] + [f"bad{n}" for n in range(len(bad))]}])
         self.assertEqual([i["Tags"] for i in index["Results"][0]["Images"]], [["latest"]])
         self.assertEqual(warnings.count("; skipped"), len(bad), warnings)
@@ -579,7 +606,7 @@ class BuildIndexTest(unittest.TestCase):
     def test_rebase_target_reads_what_flatpak_writes(self):
         # bytes from GLib: Variant('v', Variant('s', ref)).get_data_as_bytes()
         value = base64.b64encode(b"app/org.frostyard.Igloo/x86_64/master\x00\x00s").decode()
-        self.assertEqual(build_index.rebase_target({build_index.EOL_REBASE: value}),
+        self.assertEqual(build_index.rebase_target({EOL_REBASE: value}),
                          "app/org.frostyard.Igloo/x86_64/master")
         self.assertIsNone(build_index.rebase_target(flatpak_labels("a.B")))
 

@@ -1,5 +1,6 @@
 """Tests for scripts/check-live.py with a fake live site and a fake flatpak."""
 
+import base64
 import hashlib
 import http.server
 import importlib.util
@@ -7,6 +8,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -18,7 +20,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("check_live", ROOT / "scripts" / "check-live.py")
 check_live = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(check_live)
+with mock.patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
+    spec.loader.exec_module(check_live)
 
 URL = "https://frostyard.github.io/flatpak-index/"
 IGLOO = ("app/io.github.frostyard.Igloo/x86_64/master", hashlib.sha256(b"igloo").hexdigest())
@@ -171,6 +174,25 @@ class CheckLiveTest(unittest.TestCase):
             "flatpak", "remote-ls", "--user", "frostyard", "--all", "--arch=*", "--columns=ref,commit"]])
         _, _, kwargs = self.flatpak.calls[0]
         self.assertNotIn("shell", kwargs)
+
+    def test_matching_files_and_listing_do_not_excuse_a_rebase_cycle(self):
+        new_igloo = ("app/org.frostyard.Igloo/x86_64/master", hashlib.sha256(b"new-igloo").hexdigest())
+        pairs = (IGLOO, new_igloo, NOTES)
+        field = "org.flatpak.commit-metadata.ostree.endoflife-rebase"
+        document = json.loads(index_body(*pairs))
+        old, new, _ = document["Results"][0]["Images"]
+        old["Labels"][field] = base64.b64encode(new_igloo[0].encode() + b"\0\0s").decode()
+        self.flatpak.stdout = listing(*pairs)
+        for circular in (False, True):
+            with self.subTest(circular=circular):
+                if circular:
+                    new["Labels"][field] = base64.b64encode(IGLOO[0].encode() + b"\0\0s").decode()
+                (self.site / "index" / "static").write_text(json.dumps(document))
+                self.serve_built()
+                code, _, err = self.run_main()
+                self.assertEqual(code, int(circular), err)
+                if circular:
+                    self.assertIn("circular chain", err)
 
     def test_stale_index_becomes_fresh(self):
         self.live.serve("frostyard.flatpakrepo", self.built("frostyard.flatpakrepo"))

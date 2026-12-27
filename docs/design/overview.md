@@ -78,11 +78,12 @@ site exists yet, as before the first publish: the check skips, with a warning.
 **End-of-life rebases.** An image can mark its ref as end-of-life in favour of
 another ref (`flatpak build-commit-from --end-of-life-rebase`), so that
 `flatpak update` moves users to a new app ID. The script lists such an image
-only when the index also lists the ref it rebases to, and repeats that check so
-that a chain of rebases ends at a listed ref. One run can read the old `latest`
-and the new end-of-life tag, because the app moves them one after the other;
-that run skips the end-of-life image and keeps the old one, and the next run
-lists both. [`docs/runbooks/rename-an-app-id.md`](../runbooks/rename-an-app-id.md)
+only when its rebase chain ends at a listed ref that does not itself rebase.
+It skips circular chains as well as chains with missing targets. If that would
+drop an enrolled app from the live index, the build fails before writing the
+site. One run can read the old `latest` and the new end-of-life tag, because
+the app moves them one after the other; that run skips the end-of-life image
+and keeps the old one, and the next run lists both. [`docs/runbooks/rename-an-app-id.md`](../runbooks/rename-an-app-id.md)
 has the procedure.
 
 **The staged catalogue.** The same script builds a catalogue for a test on a
@@ -93,14 +94,15 @@ procedure.
 
 ## Operational notes
 
-**The live check.** After each deploy, the `verify` job fetches
-`frostyard.flatpakrepo` and `index/static` from the live site, compares them
-with the deployed artifact, and retries for up to 15 minutes because Pages
-caches a file for 10 minutes. Then it adds the remote with
-`flatpak remote-add --user` in a temporary folder and checks that
-`flatpak remote-ls --user --all` lists each built ref with its digest. It reads
-`--all` because `remote-ls` hides end-of-life refs without it. A red verify job
-does not undo the deploy.
+**The live check.** After each deploy, the `verify` job rejects an artifact
+with a broken rebase chain. It fetches `frostyard.flatpakrepo` and `index/static`
+from the live site, compares them with the deployed artifact, and retries for
+up to 15 minutes because Pages caches a file for 10 minutes. Then it adds the
+remote with `flatpak remote-add --user` in a temporary folder and checks that
+`flatpak remote-ls --user --all` lists each built ref with its digest. It uses
+`--all` because `remote-ls` hides end-of-life refs without it, and a listing
+alone cannot tell whether those rebases terminate. A failed check makes the
+verify job red but does not undo the deploy.
 
 **When it runs.** The workflow runs on every push to `main`, on a schedule,
 and when an app dispatches it after publishing. Because it reads public images,
