@@ -499,6 +499,35 @@ class BuildIndexTest(unittest.TestCase):
         self.assertEqual(image["Digest"], digest)
         self.assertEqual(image["Labels"]["org.flatpak.ref"], labels["org.flatpak.ref"])
 
+    def test_frostnotes_retirement_keeps_the_other_attested_refs(self):
+        apps = json.loads((ROOT / "apps.json").read_text())["apps"]
+        current = {
+            "frostyard/igloo": "org.frostyard.Igloo",
+            "frostyard/frostmail": "org.frostyard.Frostmail",
+            "frostyard/pocketgo": "org.frostyard.PocketGo",
+        }
+        old_notes = ("frostyard/frostnotes", flatpak_labels("org.frostyard.Frostnotes"))
+        self.image(old_notes[0], "latest", old_notes[1])
+        self.set_live(*((repo, flatpak_labels(app_id)) for repo, app_id in current.items()), old_notes)
+        expected = {}
+        for repo, app_id in current.items():
+            labels = flatpak_labels(app_id)
+            digest = self.registry.add_image(repo, "latest", labels)
+            self.gh.attest(repo, digest, ref="refs/tags/v0.14.0-rc.1")
+            expected[labels["org.flatpak.ref"]] = digest
+        alias = "io.github.frostyard.Igloo"
+        labels = eol_labels(alias, current["frostyard/igloo"])
+        expected[labels["org.flatpak.ref"]] = self.image("frostyard/igloo", alias, labels)
+
+        code, exists, err, index = self.run_main(apps)
+        self.assertIsNone(code, err)
+        self.assertTrue(exists)
+        actual = {image["Labels"]["org.flatpak.ref"]: image["Digest"]
+                  for result in json.loads(index)["Results"] for image in result["Images"]}
+        self.assertNotIn(old_notes[1]["org.flatpak.ref"], actual)
+        for ref, digest in expected.items():
+            self.assertEqual(actual[ref], digest)
+
     def test_igloo_keeps_its_old_app_id_tag(self):
         # Installed copies of the old ID need the end-of-life image to see the rebase.
         apps = {app["repository"]: app for app in json.loads((ROOT / "apps.json").read_text())["apps"]}

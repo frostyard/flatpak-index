@@ -1,6 +1,6 @@
 # Runbook: stage a candidate
 
-A suite desktop app (frostnotes, frostmail) gets its listing only
+The Frostmail Flatpak gets its listing only
 after a test on a clean desktop installs the release's attested digest from a
 staged catalogue
 ([core ADR-0062](https://github.com/frostyard/core/blob/main/docs/adr/0062-make-desktop-suite-apps-standalone-flatpaks-with-opt-in-lodge.md)).
@@ -94,6 +94,6 @@ skopeo inspect --no-creds --format '{{.Digest}}' \
   docker://ghcr.io/frostyard/APP:latest
 ```
 
-The staged test gates an app's first listing only. After that, later releases
-list through `latest` with no new staged test; the attestation check still
-gates every digest.
+The staged test gates each Frostmail release. The public catalogue still
+verifies the workflow attestation of every listed digest, including updates
+through `latest`.

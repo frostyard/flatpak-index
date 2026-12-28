@@ -18,13 +18,17 @@ lists only what an app's CI built and signed.
 | App | What it is | App ID | Remote |
 | --- | --- | --- | --- |
 | [Igloo](https://github.com/frostyard/igloo) | A terminal for nsl machines and containers | `org.frostyard.Igloo` | `frostyard` |
-| [Frostnotes](https://github.com/frostyard/frostnotes) | Plain Markdown notes on your own computer | `org.frostyard.Frostnotes` | `frostyard` |
 | [Frostmail](https://github.com/frostyard/frostmail) | Read and send mail on your own computer | `org.frostyard.Frostmail` | `frostyard` |
 | [PocketGo](https://github.com/frostyard/pocketgo) | Work with your pocketd agent team | `org.frostyard.PocketGo` | `frostyard` |
 
 [`apps.json`](apps.json) is the list the build reads. It also keeps Igloo's
 old app ID, `io.github.frostyard.Igloo`, so that installed copies move to the
 new ID on `flatpak update`.
+
+Frostnotes is no longer listed. This does not uninstall it or delete vault
+files. Before removing an installed copy, turn off background sync and
+verify your vault copy outside the app's data directory. Do not uninstall
+with `--delete-data` if you are keeping the old app data.
 
 ## Install
 
@@ -33,7 +37,6 @@ Add the remote once, for your user, then install the apps you want:
 ```sh
 flatpak remote-add --user --if-not-exists frostyard https://frostyard.github.io/flatpak-index/frostyard.flatpakrepo
 flatpak install --user frostyard org.frostyard.Igloo
-flatpak install --user frostyard org.frostyard.Frostnotes
 flatpak install --user frostyard org.frostyard.Frostmail
 flatpak install --user frostyard org.frostyard.PocketGo
 ```
