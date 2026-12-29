@@ -3,8 +3,6 @@
     {"repository": "frostyard/igloo", "tags": ["latest", "io.github.frostyard.Igloo"],
      "workflow": ".github/workflows/flatpak.yml"},
     {"repository": "frostyard/frostmail", "tags": ["latest"],
-     "workflow": ".github/workflows/flatpak.yml"},
-    {"repository": "frostyard/pocketgo", "tags": ["latest"],
      "workflow": ".github/workflows/flatpak.yml"}
   ]
 }

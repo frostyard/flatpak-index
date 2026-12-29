@@ -19,7 +19,6 @@ lists only what an app's CI built and signed.
 | --- | --- | --- | --- |
 | [Igloo](https://github.com/frostyard/igloo) | A terminal for nsl machines and containers | `org.frostyard.Igloo` | `frostyard` |
 | [Frostmail](https://github.com/frostyard/frostmail) | Read and send mail on your own computer | `org.frostyard.Frostmail` | `frostyard` |
-| [PocketGo](https://github.com/frostyard/pocketgo) | Work with your pocketd agent team | `org.frostyard.PocketGo` | `frostyard` |
 
 [`apps.json`](apps.json) is the list the build reads. It also keeps Igloo's
 old app ID, `io.github.frostyard.Igloo`, so that installed copies move to the
@@ -31,6 +30,10 @@ files. Before removing an installed copy, turn off background sync and
 verify your vault copy outside the app's data directory. Do not uninstall
 with `--delete-data` if you are keeping the old app data.
 
+PocketGo is retired from this remote. You can no longer install it from
+Frostyard. If you already installed it, it stays installed but no longer
+receives updates from this remote.
+
 ## Install
 
 Add the remote once, for your user, then install the apps you want:
@@ -39,7 +42,6 @@ Add the remote once, for your user, then install the apps you want:
 flatpak remote-add --user --if-not-exists frostyard https://frostyard.github.io/flatpak-index/frostyard.flatpakrepo
 flatpak install --user frostyard org.frostyard.Igloo
 flatpak install --user frostyard org.frostyard.Frostmail
-flatpak install --user frostyard org.frostyard.PocketGo
 ```
 
 Update them with `flatpak update`, like any other Flatpak. Apps use runtimes
