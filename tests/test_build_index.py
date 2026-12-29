@@ -499,6 +499,38 @@ class BuildIndexTest(unittest.TestCase):
         self.assertEqual(image["Digest"], digest)
         self.assertEqual(image["Labels"]["org.flatpak.ref"], labels["org.flatpak.ref"])
 
+    def test_frostnotes_retirement_keeps_the_other_attested_refs(self):
+        apps = json.loads((ROOT / "apps.json").read_text())["apps"]
+        igloo = "org.frostyard.Igloo"
+        alias = "io.github.frostyard.Igloo"
+        pocketgo = flatpak_labels("org.frostyard.PocketGo")
+        pocketgo["org.flatpak.ref"] = "app/org.frostyard.PocketGo/x86_64/stable"
+        retained = [
+            ("frostyard/igloo", "latest", flatpak_labels(igloo)),
+            ("frostyard/igloo", alias, eol_labels(alias, igloo)),
+            ("frostyard/frostmail", "latest", flatpak_labels("org.frostyard.Frostmail")),
+            ("frostyard/pocketgo", "latest", pocketgo),
+        ]
+        old_notes = ("frostyard/frostnotes", flatpak_labels("org.frostyard.Frostnotes"))
+        self.image(old_notes[0], "latest", old_notes[1])
+        self.set_live(*((repo, labels) for repo, _, labels in retained), old_notes)
+
+        expected = {}
+        for repo, tag, labels in retained:
+            digest = self.image(repo, tag, labels)
+            if repo == "frostyard/frostmail":
+                # Promotion changes latest, not the candidate's signer ref.
+                self.gh.attest(repo, digest, ref="refs/tags/v0.14.0-rc.1")
+            expected[(repo, labels["org.flatpak.ref"])] = digest
+
+        code, exists, err, index = self.run_main(apps)
+        self.assertIsNone(code, err)
+        self.assertTrue(exists)
+        self.assertEqual(err, "")
+        actual = {(result["Name"], image["Labels"]["org.flatpak.ref"]): image["Digest"]
+                  for result in json.loads(index)["Results"] for image in result["Images"]}
+        self.assertEqual(actual, expected)
+
     def test_igloo_keeps_its_old_app_id_tag(self):
         # Installed copies of the old ID need the end-of-life image to see the rebase.
         apps = {app["repository"]: app for app in json.loads((ROOT / "apps.json").read_text())["apps"]}

@@ -26,7 +26,7 @@ with mock.patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
 URL = "https://frostyard.github.io/flatpak-index/"
 IGLOO = ("app/io.github.frostyard.Igloo/x86_64/master", hashlib.sha256(b"igloo").hexdigest())
 IGLOO_ARM = ("app/io.github.frostyard.Igloo/aarch64/master", hashlib.sha256(b"igloo-arm").hexdigest())
-NOTES = ("app/org.frostyard.Frostnotes/x86_64/master", hashlib.sha256(b"notes").hexdigest())
+OTHER_APP = ("app/org.example.SecondApp/x86_64/master", hashlib.sha256(b"other app").hexdigest())
 STALE = hashlib.sha256(b"stale").hexdigest()
 CANARY = "/tmp/ghp-check/canary"
 
@@ -177,7 +177,7 @@ class CheckLiveTest(unittest.TestCase):
 
     def test_matching_files_and_listing_do_not_excuse_a_rebase_cycle(self):
         new_igloo = ("app/org.frostyard.Igloo/x86_64/master", hashlib.sha256(b"new-igloo").hexdigest())
-        pairs = (IGLOO, new_igloo, NOTES)
+        pairs = (IGLOO, new_igloo, OTHER_APP)
         field = "org.flatpak.commit-metadata.ostree.endoflife-rebase"
         document = json.loads(index_body(*pairs))
         old, new, _ = document["Results"][0]["Images"]
@@ -229,28 +229,28 @@ class CheckLiveTest(unittest.TestCase):
 
     def test_index_differences_are_reported(self):
         self.live.serve("frostyard.flatpakrepo", self.built("frostyard.flatpakrepo"))
-        self.live.serve("index/static", index_body((IGLOO[0], STALE), NOTES))
+        self.live.serve("index/static", index_body((IGLOO[0], STALE), OTHER_APP))
         code, out, err = self.run_main(timeout=60)
         self.assertEqual(code, 1)
         self.assertIn(f"only in the built index: {IGLOO[0]} {IGLOO[1]}", err)
         self.assertIn(f"only in the live index: {IGLOO[0]} {STALE}", err)
-        self.assertIn(f"only in the live index: {NOTES[0]} {NOTES[1]}", err)
+        self.assertIn(f"only in the live index: {OTHER_APP[0]} {OTHER_APP[1]}", err)
 
     def test_listing_with_a_missing_ref(self):
-        self.write_site(IGLOO, NOTES)
+        self.write_site(IGLOO, OTHER_APP)
         self.serve_built()
         self.flatpak.stdout = listing(IGLOO)
         code, out, err = self.run_main()
         self.assertEqual(code, 1)
         self.assertIn("error: the client check did not pass", err)
-        self.assertIn(f"flatpak remote-ls lists no {NOTES[0]} {NOTES[1]}", err)
+        self.assertIn(f"flatpak remote-ls lists no {OTHER_APP[0]} {OTHER_APP[1]}", err)
 
     def test_listing_with_an_extra_ref(self):
         self.serve_built()
-        self.flatpak.stdout = listing(IGLOO, NOTES)
+        self.flatpak.stdout = listing(IGLOO, OTHER_APP)
         code, out, err = self.run_main()
         self.assertEqual(code, 1)
-        self.assertIn(f"flatpak remote-ls lists an extra line: {NOTES[0]}", err)
+        self.assertIn(f"flatpak remote-ls lists an extra line: {OTHER_APP[0]}", err)
 
     def test_listing_with_a_commit_that_is_no_prefix(self):
         self.serve_built()

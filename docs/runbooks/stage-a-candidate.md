@@ -1,9 +1,9 @@
 # Runbook: stage a candidate
 
-A suite desktop app (frostnotes, frostmail) gets its listing only
-after a test on a clean desktop installs the release's attested digest from a
-staged catalogue
-([core ADR-0062](https://github.com/frostyard/core/blob/main/docs/adr/0062-make-desktop-suite-apps-standalone-flatpaks-with-opt-in-lodge.md)).
+For each Frostmail Flatpak release, test the candidate's attested digest on
+a clean desktop from a staged catalogue before promoting it to `latest`
+([core ADR-0100](https://github.com/frostyard/core/blob/main/docs/adr/0100-retire-the-suite-hub-and-keep-standalone-frostmail.md),
+which amends ADR-0062).
 The staged catalogue is built by [`scripts/build-index.py`](../../scripts/build-index.py),
 with the digest as the tag, and served on the test machine only.
 
@@ -86,14 +86,15 @@ flatpak info --user APP_ID
 Without the removal, `flatpak update` says "Nothing to do". Check `Alt-id`
 again.
 
-Record the digest and this repository's commit with the test. Merge the app's
-`apps.json` entry only when its `latest` tag still points to the tested digest:
+Record the digest and this repository's commit with the test. After promotion,
+check that `latest` points to the tested digest:
 
 ```bash
 skopeo inspect --no-creds --format '{{.Digest}}' \
   docker://ghcr.io/frostyard/APP:latest
 ```
 
-The staged test gates an app's first listing only. After that, later releases
-list through `latest` with no new staged test; the attestation check still
-gates every digest.
+Frostmail is already enrolled in `apps.json`; updates do not need an index
+PR. After Publish succeeds, check that the live `index/static` lists the
+tested digest. The index verifies every listed digest's workflow attestation;
+the desktop test is a release gate, not a check run by the index.
