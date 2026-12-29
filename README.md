@@ -25,7 +25,8 @@ lists only what an app's CI built and signed.
 old app ID, `io.github.frostyard.Igloo`, so that installed copies move to the
 new ID on `flatpak update`.
 
-Frostnotes is no longer listed. This does not uninstall it or delete vault
+Frostnotes is retired from this remote: it no longer offers new installs
+or updates. Delisting does not uninstall existing copies or delete vault
 files. Before removing an installed copy, turn off background sync and
 verify your vault copy outside the app's data directory. Do not uninstall
 with `--delete-data` if you are keeping the old app data.
@@ -55,8 +56,8 @@ An app lists here when its release workflow pushes an OCI image to
 `ghcr.io/frostyard/APP` on a `v*` tag and attests the digest, and someone adds
 its repository and workflow path to [`apps.json`](apps.json).
 [docs/runbooks/add-an-app.md](docs/runbooks/add-an-app.md) has the 5 steps,
-the token that refreshes the remote after a release, and the staged test that a
-suite desktop app needs first.
+the token that refreshes the remote after a release, and Frostmail's staged
+release test.
 
 ## How it works
 

@@ -501,32 +501,35 @@ class BuildIndexTest(unittest.TestCase):
 
     def test_frostnotes_retirement_keeps_the_other_attested_refs(self):
         apps = json.loads((ROOT / "apps.json").read_text())["apps"]
-        current = {
-            "frostyard/igloo": "org.frostyard.Igloo",
-            "frostyard/frostmail": "org.frostyard.Frostmail",
-            "frostyard/pocketgo": "org.frostyard.PocketGo",
-        }
+        igloo = "org.frostyard.Igloo"
+        alias = "io.github.frostyard.Igloo"
+        pocketgo = flatpak_labels("org.frostyard.PocketGo")
+        pocketgo["org.flatpak.ref"] = "app/org.frostyard.PocketGo/x86_64/stable"
+        retained = [
+            ("frostyard/igloo", "latest", flatpak_labels(igloo)),
+            ("frostyard/igloo", alias, eol_labels(alias, igloo)),
+            ("frostyard/frostmail", "latest", flatpak_labels("org.frostyard.Frostmail")),
+            ("frostyard/pocketgo", "latest", pocketgo),
+        ]
         old_notes = ("frostyard/frostnotes", flatpak_labels("org.frostyard.Frostnotes"))
         self.image(old_notes[0], "latest", old_notes[1])
-        self.set_live(*((repo, flatpak_labels(app_id)) for repo, app_id in current.items()), old_notes)
+        self.set_live(*((repo, labels) for repo, _, labels in retained), old_notes)
+
         expected = {}
-        for repo, app_id in current.items():
-            labels = flatpak_labels(app_id)
-            digest = self.registry.add_image(repo, "latest", labels)
-            self.gh.attest(repo, digest, ref="refs/tags/v0.14.0-rc.1")
-            expected[labels["org.flatpak.ref"]] = digest
-        alias = "io.github.frostyard.Igloo"
-        labels = eol_labels(alias, current["frostyard/igloo"])
-        expected[labels["org.flatpak.ref"]] = self.image("frostyard/igloo", alias, labels)
+        for repo, tag, labels in retained:
+            digest = self.image(repo, tag, labels)
+            if repo == "frostyard/frostmail":
+                # Promotion changes latest, not the candidate's signer ref.
+                self.gh.attest(repo, digest, ref="refs/tags/v0.14.0-rc.1")
+            expected[(repo, labels["org.flatpak.ref"])] = digest
 
         code, exists, err, index = self.run_main(apps)
         self.assertIsNone(code, err)
         self.assertTrue(exists)
-        actual = {image["Labels"]["org.flatpak.ref"]: image["Digest"]
+        self.assertEqual(err, "")
+        actual = {(result["Name"], image["Labels"]["org.flatpak.ref"]): image["Digest"]
                   for result in json.loads(index)["Results"] for image in result["Images"]}
-        self.assertNotIn(old_notes[1]["org.flatpak.ref"], actual)
-        for ref, digest in expected.items():
-            self.assertEqual(actual[ref], digest)
+        self.assertEqual(actual, expected)
 
     def test_igloo_keeps_its_old_app_id_tag(self):
         # Installed copies of the old ID need the end-of-life image to see the rebase.

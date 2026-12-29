@@ -30,8 +30,8 @@ OCI image to GHCR and this repository names it in
    picks up new images, often hours later
    ([`docs/design/overview.md`](../design/overview.md) has the schedule facts).
 
-A suite desktop app lists only after a test on a real desktop installed its
-attested digest from a staged catalogue (core ADR-0062):
+Frostmail tests each release candidate on a real desktop before promoting
+its attested digest to `latest` (core ADR-0062):
 [`stage-a-candidate.md`](stage-a-candidate.md) is that procedure.
 
 The app should install `/app/share/metainfo/APP_ID.metainfo.xml` and its icons,
