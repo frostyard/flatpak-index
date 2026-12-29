@@ -485,35 +485,25 @@ class BuildIndexTest(unittest.TestCase):
                     self.assertRegex(tag, old_id)
                     self.assertFalse(tag.startswith("v"), tag)
 
-    def test_pocketgo_lists_the_promoted_candidate_from_its_flatpak_workflow(self):
-        repository = "frostyard/pocketgo"
-        apps = json.loads((ROOT / "apps.json").read_text())["apps"]
-        app = next(app for app in apps if app["repository"] == repository)
-        self.assertEqual(app["tags"], ["latest"])
-        labels = flatpak_labels("org.frostyard.PocketGo")
-        digest = self.registry.add_image(repository, "latest", labels)
-        self.gh.attest(repository, digest, workflow=WORKFLOW, ref="refs/tags/v0.1.0-rc.1")
-        index, warnings = self.index([app])
-        self.assertEqual(warnings, "")
-        image = index["Results"][0]["Images"][0]
-        self.assertEqual(image["Digest"], digest)
-        self.assertEqual(image["Labels"]["org.flatpak.ref"], labels["org.flatpak.ref"])
-
-    def test_frostnotes_retirement_keeps_the_other_attested_refs(self):
+    def test_retiring_apps_keeps_the_other_attested_refs(self):
         apps = json.loads((ROOT / "apps.json").read_text())["apps"]
         igloo = "org.frostyard.Igloo"
         alias = "io.github.frostyard.Igloo"
-        pocketgo = flatpak_labels("org.frostyard.PocketGo")
-        pocketgo["org.flatpak.ref"] = "app/org.frostyard.PocketGo/x86_64/stable"
         retained = [
             ("frostyard/igloo", "latest", flatpak_labels(igloo)),
             ("frostyard/igloo", alias, eol_labels(alias, igloo)),
             ("frostyard/frostmail", "latest", flatpak_labels("org.frostyard.Frostmail")),
-            ("frostyard/pocketgo", "latest", pocketgo),
         ]
-        old_notes = ("frostyard/frostnotes", flatpak_labels("org.frostyard.Frostnotes"))
-        self.image(old_notes[0], "latest", old_notes[1])
-        self.set_live(*((repo, labels) for repo, _, labels in retained), old_notes)
+        pocketgo = flatpak_labels("org.frostyard.PocketGo")
+        pocketgo["org.flatpak.ref"] = "app/org.frostyard.PocketGo/x86_64/stable"
+        retired = [
+            ("frostyard/frostnotes", flatpak_labels("org.frostyard.Frostnotes")),
+            ("frostyard/pocketgo", pocketgo),
+        ]
+        # A stale live index can still list retired apps whose images remain in GHCR.
+        for repo, labels in retired:
+            self.image(repo, "latest", labels)
+        self.set_live(*((repo, labels) for repo, _, labels in retained), *retired)
 
         expected = {}
         for repo, tag, labels in retained:
