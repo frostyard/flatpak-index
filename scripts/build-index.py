@@ -360,6 +360,8 @@ def write_site(index, site, root):
     rows = []
     for result in index["Results"]:
         for image in result["Images"]:
+            if rebase_target(image["Labels"]) is not None:
+                continue
             app_id, arch, branch = label_name(image)
             rows.append(f"<tr><td><code>{html.escape(app_id)}</code></td><td>{html.escape(arch)}</td>"
                         f"<td><code>flatpak install --user frostyard {html.escape(app_id)}</code></td></tr>")

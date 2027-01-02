@@ -39,11 +39,11 @@ an image only when all of these hold:
   `--deny-self-hosted-runners`.
 
 Every manifest and config blob must also match its sha256 digest, so the
-labels come from the verified image. The script writes the verified images,
-and the landing page, to `index/static`, and copies
-[`frostyard.flatpakrepo`](../../frostyard.flatpakrepo) beside them, from the
-directory of the `--apps` file. The deploy job publishes that directory to
-GitHub Pages.
+labels come from the verified image. The script writes `index/static`,
+copies [`frostyard.flatpakrepo`](../../frostyard.flatpakrepo) from the directory
+of the `--apps` file, and writes the landing page. The page omits install rows
+for end-of-life rebases; the index still lists them. The deploy job publishes
+that directory to GitHub Pages.
 
 **3. A user installs.** `flatpak remote-ls` and `flatpak install` fetch
 `index/static`, then pull the image from GHCR. GHCR wants a token even for

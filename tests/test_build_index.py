@@ -535,7 +535,7 @@ class BuildIndexTest(unittest.TestCase):
                          ["app/io.github.frostyard.Igloo/x86_64/master"])
         self.assertIn("no public image for frostyard/igloo:io.github.frostyard.Igloo: HTTP 404", warnings)
 
-    def test_end_of_life_image_is_listed_with_its_target(self):
+    def test_end_of_life_image_is_served_but_not_offered_for_install(self):
         self.image("frostyard/igloo", "latest", flatpak_labels("org.frostyard.Igloo"))
         eol = self.image("frostyard/igloo", "io.github.frostyard.Igloo",
                          eol_labels("io.github.frostyard.Igloo", "org.frostyard.Igloo"))
@@ -547,6 +547,14 @@ class BuildIndexTest(unittest.TestCase):
         ])
         self.assertEqual(images[1]["Digest"], eol)
         self.assertEqual(warnings, "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "_site"
+            build_index.write_site(index, site, ROOT)
+            self.assertEqual((site / "index" / "static").read_text(), json.dumps(index, indent=2) + "\n")
+            page = (site / "index.html").read_text()
+            self.assertIn("flatpak install --user frostyard org.frostyard.Igloo", page)
+            self.assertNotIn("io.github.frostyard.Igloo", page)
 
     def test_end_of_life_image_without_its_target_is_skipped(self):
         # One run read the old latest, then the new end-of-life tag.
